@@ -37,10 +37,7 @@ real real_a, real_b, ethalon;
 initial clk = 0;
 always #5 clk = ~clk;
 
-top #(
-    .ROUND_MODE(NRST),
-    .OPERATION (MUL)
-) dut (
+fp_core_ip_0 dut (
     .clk       (clk),
     .rst       (rst),
     .op1       (op_a),

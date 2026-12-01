@@ -21,10 +21,10 @@ package st_pkg;
     } round_mode_type;
   
     typedef struct packed {
-        op_status            flags;
-        logic                sign;
-        logic [EXP_W  - 1:0] exp;
-        logic [MANT_W - 1:0] mant;
+        op_status          flags;
+        logic              sign;
+        logic     [10 : 0] exp;
+        logic     [52 : 0] mant;
     } operand_type;
     
     typedef struct packed {

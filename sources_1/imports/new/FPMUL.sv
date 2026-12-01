@@ -14,6 +14,7 @@ module FPMUL #(
     input                        clk,
     input      round_mode_type   round_mode,
     input                        run,
+    input                        rst,
     output reg                   val,
     output reg [DATA_W - 1:0]    result,
     output     fp_exception_type exceptions
@@ -170,7 +171,15 @@ reg                   run_reg_s3;
 
 // Переключение стадий
 always @(posedge clk)
-begin
+if (rst) begin
+    run_reg_s0a <= 1'b0;
+    run_reg_s0b <= 1'b0;
+    run_reg_s1  <= 1'b0;
+    run_reg_s1a <= 1'b0;
+    run_reg_s2  <= 1'b0;
+    run_reg_s3  <= 1'b0;
+    val         <= 1'b0;
+end else begin
     run_reg_s0a <= run; // run == run_s0
     run_reg_s0b <= run_reg_s0a;
     run_reg_s1  <= run_reg_s0b;
@@ -199,8 +208,8 @@ lz_count #(
 integer_multiplier #(
     .IS_DOUBLE(IS_DOUBLE)
 ) mant_mul (
-    .x     (operand1_s0.mant),
-    .y     (operand2_s0.mant),
+    .x     (operand1_s0.mant[MANT_W - 1:0]),
+    .y     (operand2_s0.mant[MANT_W - 1:0]),
     .result(mant_mult_s0b),
     .clk   (clk)
 );

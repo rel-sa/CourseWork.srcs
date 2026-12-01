@@ -99,11 +99,11 @@ assign zero_sign = operand1.sign == operand2_eff.sign ? operand1.sign      :
                                                         round_mode == INFN ;
                            
 
-assign operand1_exp_raw = operand1.flags.subnormal ? {EXP_W{1'b0}} :
-                                                      operand1.exp ;
+assign operand1_exp_raw = operand1.flags.subnormal ? {EXP_W{1'b0}}              :
+                                                      operand1.exp[EXP_W - 1:0] ;
 
-assign operand2_exp_raw = operand2.flags.subnormal ? {EXP_W{1'b0}} :
-                                                      operand2.exp ;
+assign operand2_exp_raw = operand2.flags.subnormal ? {EXP_W{1'b0}}              :
+                                                      operand2.exp[EXP_W - 1:0] ;
 
 assign operand1_raw     = {operand1.sign    , operand1_exp_raw, operand1.mant[MANT_W - 2:0]};
 assign operand2_eff_raw = {operand2_eff.sign, operand2_exp_raw, operand2.mant[MANT_W - 2:0]};

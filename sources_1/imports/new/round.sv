@@ -1,3 +1,5 @@
+import st_pkg::*;
+
 module round #(
     parameter IS_DOUBLE = 1,
 

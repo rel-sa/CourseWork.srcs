@@ -155,14 +155,14 @@ div_early_res #(
 lz_count #(
     .IS_DOUBLE(IS_DOUBLE)
 ) lz_count_op1 (
-    .subnormal_mant (operand1_s0.mant),
+    .subnormal_mant (operand1_s0.mant[MANT_W - 1:0]),
     .leading_zero_dn(leading_zero_dn_op1_s0)
 );
 
 lz_count #(
     .IS_DOUBLE(IS_DOUBLE)
 ) lz_count_op2 (
-    .subnormal_mant (operand2_s0.mant),
+    .subnormal_mant (operand2_s0.mant[MANT_W - 1:0]),
     .leading_zero_dn(leading_zero_dn_op2_s0)
 );
 

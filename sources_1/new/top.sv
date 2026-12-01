@@ -3,13 +3,9 @@ import st_pkg::*;
 module top #(
     parameter ROUND_MODE = NRST,
     parameter OPERATION  = SUB,
+    parameter IS_DOUBLE  = st_pkg::IS_DOUBLE,
     
-    localparam IS_DOUBLE = st_pkg::IS_DOUBLE,
-    localparam DATA_W    = st_pkg::DATA_W,
-    localparam MANT_W    = st_pkg::MANT_W,
-    localparam EXP_W     = st_pkg::EXP_W,
-    localparam BIAS      = st_pkg::BIAS,
-    localparam LZC_W     = $clog2(MANT_W + 1)
+    localparam DATA_W    = IS_DOUBLE ? 64 : 32
 )(
     input                    clk,
     input                    rst,
@@ -21,6 +17,8 @@ module top #(
     output [DATA_W - 1:0]    result,
     output fp_exception_type exceptions
 );
+
+localparam round_mode_type ROUND_MODE_CFG = round_mode_type'(ROUND_MODE);
 
 operand_type operand1;
 operand_type operand2;
@@ -74,8 +72,9 @@ case (OPERATION)
             .operand1_s0(operand1_reg),
             .operand2_s0(operand2_reg),
             .clk        (clk),
-            .round_mode (ROUND_MODE),
+            .round_mode (ROUND_MODE_CFG),
             .run        (run_reg),
+            .rst        (rst),
             .val        (valid),
             .result     (result),
             .exceptions (exceptions)
@@ -94,7 +93,7 @@ case (OPERATION)
             .operand1_s0(operand1_reg),
             .operand2_s0(operand2_reg),
             .clk        (clk),
-            .round_mode (ROUND_MODE),
+            .round_mode (ROUND_MODE_CFG),
             .run        (run_reg),
             .rst        (rst),
             .val        (valid),
@@ -114,7 +113,7 @@ case (OPERATION)
             .operand1_s0(operand1_reg),
             .operand2_s0(operand2_reg),
             .clk        (clk),
-            .round_mode (ROUND_MODE),
+            .round_mode (ROUND_MODE_CFG),
             .sub        (1'b0),
             .run        (run_reg),
             .rst        (rst),
@@ -134,7 +133,7 @@ case (OPERATION)
             .operand1_s0(operand1_reg),
             .operand2_s0(operand2_reg),
             .clk        (clk),
-            .round_mode (ROUND_MODE),
+            .round_mode (ROUND_MODE_CFG),
             .sub        (1'b1),
             .run        (run_reg),
             .rst        (rst),
