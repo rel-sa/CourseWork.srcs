@@ -1,5 +1,5 @@
 module system_top #(
-    parameter IS_DOUBLE      = 0,
+    parameter IS_DOUBLE      = 1,
     parameter PROG_INIT_FILE = "calc_program.mem",
     
     localparam DATA_W = IS_DOUBLE ? 64 : 32
