@@ -25,7 +25,7 @@ localparam IDLE  = 3'b000,
            RSTB2 = 3'b101,
            WEND  = 3'b110;
 
-localparam WCE   = 3'b001, //IDLE уже определён как 0 ранее
+localparam WCE   = 3'b001, //IDLE пїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅ 0 пїЅпїЅпїЅпїЅпїЅ
            TSTRB = 3'b010,
            TDT   = 3'b011,
            TPARB = 3'b100,
@@ -44,7 +44,10 @@ reg  [2:0] RX_STATE;
 reg  [2:0] TX_STATE;
 reg        RXCT_R;
 reg        TXCT_R;
+
+(* ASYNC_REG = "TRUE" *)
 reg  [1:0] SYNC;
+
 reg  [2:0] RX_SAMP_CT;
 reg  [2:0] TX_SAMP_CT;
 reg  [2:0] RX_DATA_CT;

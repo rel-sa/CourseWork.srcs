@@ -1,6 +1,7 @@
 module system_top #(
     parameter IS_DOUBLE      = 1,
     parameter PROG_INIT_FILE = "calc_program.mem",
+    parameter FIFO_SIZE      = 8,
     
     localparam DATA_W = IS_DOUBLE ? 64 : 32
 )(
@@ -90,6 +91,7 @@ wire [DATA_W - 1:0] cmd_op2;
 
 wire                req_full;
 wire                req_read;
+wire                req_write;
 wire                req_empty;
 wire                req_valid;
 wire [DATA_W - 1:0] req_op1;
@@ -107,8 +109,9 @@ wire [         4:0] resp_exceptions;
 wire [DATA_W - 1:0] result;
 wire [         4:0] exceptions;
 
-wire                bridge_req_valid;
-wire                bridge_resp_ready;
+wire                fpu_req_write;
+wire                fpu_resp_read;
+
 wire [DATA_W - 1:0] bridge_op1;
 wire [DATA_W - 1:0] bridge_op2;
 wire [DATA_W - 1:0] mmio_resp_result;
@@ -125,7 +128,22 @@ wire [DATA_W - 1:0] fpu_op2;
 wire [DATA_W - 1:0] fpu_result;
 wire [         4:0] fpu_exceptions;
 
+wire                fpu_req_empty;
+wire                fpu_req_full;
+wire                fpu_req_valid;
+wire [DATA_W - 1:0] fpu_req_op1;
+wire [DATA_W - 1:0] fpu_req_op2;
+wire                fpu_req_read;
+
+wire                fpu_resp_empty;
+wire                fpu_resp_full;
+wire                fpu_resp_valid;
+wire [DATA_W - 1:0] fpu_resp_result;
+wire [         4:0] fpu_resp_exceptions;
+
 assign cmd_ready   = programming | ~req_full;
+
+assign req_write   = cmd_valid & cmd_ready & ~programming;
 
 assign bus_ready   = bus_addr[10] ? mmio_ready : mem_ready;
 assign bus_rdata   = bus_addr[10] ? mmio_rdata : mem_rdata;
@@ -166,34 +184,37 @@ mem_bus mem (
 mmio #(
     .IS_DOUBLE(IS_DOUBLE)
 ) mmio (
-    .clk              (clk),
-    .rst              (rst),
-    .bus_valid        (bus_valid & bus_addr[10]),
-    .bus_write        (bus_write),
-    .bus_addr         (bus_addr),
-    .bus_wdata        (bus_wdata),
-    .bus_ready        (mmio_ready),
-    .bus_rdata        (mmio_rdata),
-    .req_empty        (req_empty),
-    .req_valid        (req_valid),
-    .req_op1          (req_op1),
-    .req_op2          (req_op2),
-    .req_read         (req_read),
-    .bridge_req_ready (bridge_req_ready),
-    .bridge_req_valid (bridge_req_valid),
-    .bridge_op1       (bridge_op1),
-    .bridge_op2       (bridge_op2),
-    .bridge_resp_valid(bridge_resp_valid),
-    .bridge_resp_ready(bridge_resp_ready),
-    .bridge_result    (result),
-    .bridge_exceptions(exceptions),
-    .resp_full        (resp_full),
-    .resp_write       (resp_write),
-    .resp_result      (mmio_resp_result),
-    .resp_exceptions  (mmio_resp_exceptions)
+    .clk                (clk),
+    .rst                (rst),
+    .bus_valid          (bus_valid & bus_addr[10]),
+    .bus_write          (bus_write),
+    .bus_addr           (bus_addr),
+    .bus_wdata          (bus_wdata),
+    .bus_ready          (mmio_ready),
+    .bus_rdata          (mmio_rdata),
+    .req_empty          (req_empty),
+    .req_valid          (req_valid),
+    .req_op1            (req_op1),
+    .req_op2            (req_op2),
+    .req_read           (req_read),
+    .fpu_req_full       (fpu_req_full),
+    .fpu_req_write      (fpu_req_write),
+    .bridge_op1         (bridge_op1),
+    .bridge_op2         (bridge_op2),
+    .fpu_resp_empty     (fpu_resp_empty),
+    .fpu_resp_valid     (fpu_resp_valid),
+    .fpu_resp_result    (fpu_resp_result),
+    .fpu_resp_exceptions(fpu_resp_exceptions),
+    .fpu_resp_read      (fpu_resp_read),
+    .resp_full          (resp_full),
+    .resp_write         (resp_write),
+    .resp_result        (mmio_resp_result),
+    .resp_exceptions    (mmio_resp_exceptions)
 );
 
-uart_buffered uart_buffered (
+uart_buffered #(
+    .DEFAULT_DIV(16'd814)
+) uart_buffered (
     .clk     (clk),
     .rst     (rst),
     .uart_rxd(uart_rxd),
@@ -257,7 +278,9 @@ prog_rx prog_rx (
     .cmd_data (prog_cmd_data)
 );
 
-prog_loader prog_loader (
+prog_loader #(
+    .FIFO_SIZE(FIFO_SIZE)
+) prog_loader (
     .clk        (clk),
     .rst        (rst),
     .cmd_valid  (prog_cmd_valid),
@@ -265,9 +288,9 @@ prog_loader prog_loader (
     .cmd_op     (prog_cmd_op),
     .cmd_addr   (prog_cmd_addr),
     .cmd_data   (prog_cmd_data),
-    .calc_start (req_read),
+    .calc_start (req_write),
     .calc_done  (resp_write),
-    .fpu_idle   (bridge_req_ready & ~bridge_req_valid),
+    .fpu_idle   (bridge_req_ready & ~fpu_req_write),
     .programming(programming),
     .cpu_reset  (cpu_reset),
     .prog_addr  (prog_addr),
@@ -290,7 +313,9 @@ prog_tx prog_tx (
     .tx_data  (prog_tx_data)
 );
 
-uart_cfg_rx uart_cfg_rx (
+uart_cfg_rx #(
+    .CLK_HZ(125_000_000)
+) uart_cfg_rx (
     .clk       (clk),
     .rst       (rst),
     .rx_empty  (rx_empty),
@@ -347,11 +372,11 @@ uart_tx_arbiter uart_tx_arbiter (
 
 FIFO #(
     .RAM_W(2*DATA_W),
-    .RAM_D(8)
+    .RAM_D(FIFO_SIZE)
 ) req_fifo (
     .clk     (clk),
     .reset   (rst),
-    .write   (cmd_valid & cmd_ready & ~programming),
+    .write   (req_write),
     .read    (req_read),
     .data_in ({cmd_op1, cmd_op2}),
     .data_out({req_op1, req_op2}),
@@ -377,7 +402,7 @@ cmd_tx #(
 
 FIFO #(
     .RAM_W(DATA_W + 5),
-    .RAM_D(8)
+    .RAM_D(FIFO_SIZE)
 ) resp_fifo (
     .clk     (clk),
     .reset   (rst),
@@ -390,19 +415,51 @@ FIFO #(
     .empty   (resp_empty)
 );
 
+FIFO #(
+    .RAM_W(2*DATA_W),
+    .RAM_D(FIFO_SIZE)
+) fpu_req_fifo (
+    .clk     (clk),
+    .reset   (rst),
+    .write   (fpu_req_write),
+    .read    (fpu_req_read),
+    .data_in ({bridge_op1 , bridge_op2 }),
+    .data_out({fpu_req_op1, fpu_req_op2}),
+    .valid   (fpu_req_valid),
+    .full    (fpu_req_full),
+    .empty   (fpu_req_empty)
+);
+
+FIFO #(
+    .RAM_W(DATA_W + 5),
+    .RAM_D(FIFO_SIZE)
+) fpu_resp_fifo (
+    .clk     (clk),
+    .reset   (rst),
+    .write   (bridge_resp_valid & ~fpu_resp_full),
+    .read    (fpu_resp_read),
+    .data_in ({result         , exceptions         }),
+    .data_out({fpu_resp_result, fpu_resp_exceptions}),
+    .valid   (fpu_resp_valid),
+    .full    (fpu_resp_full),
+    .empty   (fpu_resp_empty)
+);
+
 fpu_bridge #(
     .IS_DOUBLE(IS_DOUBLE)
 ) fpu_bridge (
     .clk            (clk),           
-    .rst            (rst),           
-    .req_valid      (bridge_req_valid),
-    .operand1       (bridge_op1),
-    .operand2       (bridge_op2),
+    .rst            (rst),
+    .req_empty      (fpu_req_empty),        
+    .req_valid      (fpu_req_valid),
+    .operand1       (fpu_req_op1),
+    .operand2       (fpu_req_op2),
     .fpu_busy       (fpu_busy),
     .fpu_valid      (fpu_valid),
     .fpu_result     (fpu_result),
     .fpu_exceptions (fpu_exceptions),
-    .resp_ready     (bridge_resp_ready),
+    .resp_ready     (~fpu_resp_full),
+    .req_read       (fpu_req_read),
     .req_ready      (bridge_req_ready),
     .fpu_run        (fpu_run),
     .fpu_op1        (fpu_op1),
