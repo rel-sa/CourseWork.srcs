@@ -2,15 +2,18 @@
 
 module system_top_tb;
 
-localparam CLK_PERIOD = 10;
-localparam FIFO_SIZE  = 8;
-localparam REQUESTS   = 2*FIFO_SIZE + 2;
+localparam      CLK_PERIOD     = 8;               // 125 ћ√ц
+localparam real FPU_CLK_PERIOD = 1000.0 / 140.0;  // 140 ћ√ц
 
-// ”скоренный UART только дл€ симул€ции: делители 24 и 4.
+localparam FIFO_SIZE = 8;
+localparam REQUESTS  = 2*FIFO_SIZE + 2;
+
+// ”скоренный UART дл€ моделировани€: делители 24 и 4.
 localparam BIT_19200  = 8*24*CLK_PERIOD;
 localparam BIT_115200 = 8* 4*CLK_PERIOD;
 
 reg  clk      = 1'b0;
+reg  fpu_clk  = 1'b0;
 reg  SYS_NRST = 1'b0;
 reg  uart_rxd = 1'b1;
 wire uart_txd;
@@ -20,12 +23,17 @@ integer prog_replies;
 string  line;
 string  expected;
 
-always #(CLK_PERIOD/2) clk = ~clk;
+always #(CLK_PERIOD/2)
+    clk = ~clk;
+
+always #(FPU_CLK_PERIOD/2.0)
+    fpu_clk = ~fpu_clk;
 
 system_top #(
     .FIFO_SIZE(FIFO_SIZE)
 ) dut (
     .clk     (clk),
+    .fpu_clk (fpu_clk),
     .SYS_NRST(SYS_NRST),
     .uart_rxd(uart_rxd),
     .uart_txd(uart_txd)
@@ -109,8 +117,9 @@ endtask
 
 always @(posedge clk)
     if (!dut.rst && dut.programming &&
-        (dut.prog_loader.calc_pending !== 0))
-        $fatal(1, "CPU stopped with unfinished CALC requests");
+        ((dut.prog_loader.calc_pending !== 0) ||
+         (dut.fpu_pending !== 0)))
+        $fatal(1, "PROG BEGIN: unfinished operations remain");
 
 initial begin
     repeat (5) @(negedge clk);

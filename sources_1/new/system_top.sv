@@ -1,17 +1,20 @@
 module system_top #(
-    parameter IS_DOUBLE      = 1,
-    parameter PROG_INIT_FILE = "calc_program.mem",
-    parameter FIFO_SIZE      = 8,
+    parameter  IS_DOUBLE      = 1,
+    parameter  PROG_INIT_FILE = "calc_program.mem",
+    parameter  FIFO_SIZE      = 8,
     
-    localparam DATA_W = IS_DOUBLE ? 64 : 32
+    localparam DATA_W         = IS_DOUBLE ? 64 : 32,
+    localparam FPU_COUNT_W    = $clog2(2*FIFO_SIZE + 3)
 )(
     input  clk,
+    input  fpu_clk,
     input  SYS_NRST,
     input  uart_rxd,
     output uart_txd
 );
 
 wire                rst;
+wire                fpu_rst;
 
 wire                bus_valid;
 wire                bus_write;
@@ -141,6 +144,10 @@ wire                fpu_resp_valid;
 wire [DATA_W - 1:0] fpu_resp_result;
 wire [         4:0] fpu_resp_exceptions;
 
+wire                fpu_idle_sys;
+
+reg  [FPU_COUNT_W - 1:0] fpu_pending;
+
 assign cmd_ready   = programming | ~req_full;
 
 assign req_write   = cmd_valid & cmd_ready & ~programming;
@@ -148,10 +155,26 @@ assign req_write   = cmd_valid & cmd_ready & ~programming;
 assign bus_ready   = bus_addr[10] ? mmio_ready : mem_ready;
 assign bus_rdata   = bus_addr[10] ? mmio_rdata : mem_rdata;
 
+assign fpu_idle_sys = (fpu_pending == 0) & ~fpu_req_write;
+
+always @(posedge clk)
+if (rst)
+    fpu_pending <= {FPU_COUNT_W{1'b0}};
+else if (fpu_req_write  & ~fpu_resp_valid )
+    fpu_pending <= fpu_pending + 1'b1;
+else if (fpu_resp_valid & ~fpu_req_write  & (fpu_pending != 0))
+    fpu_pending <= fpu_pending - 1'b1;
+
 FR_RST_SYNC rst_sync (
     .CLK     (clk),
     .SYS_NRST(SYS_NRST),
     .RST     (rst)
+);
+
+FR_RST_SYNC fpu_rst_sync (
+    .CLK     (fpu_clk),
+    .SYS_NRST(SYS_NRST),
+    .RST     (fpu_rst)
 );
 
 proc_top #(
@@ -290,7 +313,7 @@ prog_loader #(
     .cmd_data   (prog_cmd_data),
     .calc_start (req_write),
     .calc_done  (resp_write),
-    .fpu_idle   (bridge_req_ready & ~fpu_req_write),
+    .fpu_idle   (fpu_idle_sys),
     .programming(programming),
     .cpu_reset  (cpu_reset),
     .prog_addr  (prog_addr),
@@ -415,41 +438,45 @@ FIFO #(
     .empty   (resp_empty)
 );
 
-FIFO #(
-    .RAM_W(2*DATA_W),
-    .RAM_D(FIFO_SIZE)
+async_FIFO #(
+    .WORD_SIZE(2*DATA_W),
+    .FIFO_DEPTH(FIFO_SIZE)
 ) fpu_req_fifo (
-    .clk     (clk),
-    .reset   (rst),
-    .write   (fpu_req_write),
-    .read    (fpu_req_read),
-    .data_in ({bridge_op1 , bridge_op2 }),
-    .data_out({fpu_req_op1, fpu_req_op2}),
-    .valid   (fpu_req_valid),
-    .full    (fpu_req_full),
-    .empty   (fpu_req_empty)
+    .write_reset (rst),
+    .read_reset  (fpu_rst),
+    .data_in     ({bridge_op1 , bridge_op2}),
+    .clk_in_write(clk),
+    .clk_in_read (fpu_clk),
+    .write_enable(fpu_req_write),
+    .read_enable (fpu_req_read),
+    .data_out    ({fpu_req_op1, fpu_req_op2}),
+    .valid_out   (fpu_req_valid),
+    .empty       (fpu_req_empty),
+    .full        (fpu_req_full)
 );
 
-FIFO #(
-    .RAM_W(DATA_W + 5),
-    .RAM_D(FIFO_SIZE)
+async_FIFO #(
+    .WORD_SIZE(DATA_W + 5),
+    .FIFO_DEPTH(FIFO_SIZE)
 ) fpu_resp_fifo (
-    .clk     (clk),
-    .reset   (rst),
-    .write   (bridge_resp_valid & ~fpu_resp_full),
-    .read    (fpu_resp_read),
-    .data_in ({result         , exceptions         }),
-    .data_out({fpu_resp_result, fpu_resp_exceptions}),
-    .valid   (fpu_resp_valid),
-    .full    (fpu_resp_full),
-    .empty   (fpu_resp_empty)
+    .write_reset (fpu_rst),
+    .read_reset  (rst),
+    .data_in     ({result, exceptions}),
+    .clk_in_write(fpu_clk),
+    .clk_in_read (clk),
+    .write_enable(bridge_resp_valid & ~fpu_resp_full),
+    .read_enable (fpu_resp_read),
+    .data_out    ({fpu_resp_result, fpu_resp_exceptions}),
+    .valid_out   (fpu_resp_valid),
+    .empty       (fpu_resp_empty),
+    .full        (fpu_resp_full)
 );
 
 fpu_bridge #(
     .IS_DOUBLE(IS_DOUBLE)
 ) fpu_bridge (
-    .clk            (clk),           
-    .rst            (rst),
+    .clk            (fpu_clk),           
+    .rst            (fpu_rst),
     .req_empty      (fpu_req_empty),        
     .req_valid      (fpu_req_valid),
     .operand1       (fpu_req_op1),
@@ -472,8 +499,8 @@ fpu_bridge #(
 generate
 if (IS_DOUBLE) begin : gen_fpdiv_64_nrst
     fp_core_ip_0 div_64_nrst (
-        .clk       (clk),
-        .rst       (rst),
+        .clk       (fpu_clk),
+        .rst       (fpu_rst),
         .run       (fpu_run),
         .op1       (fpu_op1),
         .op2       (fpu_op2),
@@ -484,8 +511,8 @@ if (IS_DOUBLE) begin : gen_fpdiv_64_nrst
     );
 end else begin : gen_fpdiv_32_nrst
     fp_core_ip_1 div_32_nrst (
-        .clk       (clk),
-        .rst       (rst),
+        .clk       (fpu_clk),
+        .rst       (fpu_rst),
         .run       (fpu_run),
         .op1       (fpu_op1),
         .op2       (fpu_op2),
