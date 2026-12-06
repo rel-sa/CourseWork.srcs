@@ -3,7 +3,7 @@
 module system_top_tb;
 
 localparam      CLK_PERIOD     = 8;               // 125 ÌÃö
-localparam real FPU_CLK_PERIOD = 1000.0 / 140.0;  // 140 ÌÃö
+localparam real FPU_CLK_PERIOD = 1000.0 / 150.0;  // 150 ÌÃö
 
 localparam FIFO_SIZE = 8;
 localparam REQUESTS  = 2*FIFO_SIZE + 2;
